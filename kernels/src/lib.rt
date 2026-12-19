@@ -1,0 +1,118 @@
+//! Pure 8-bit image kernels. Contracts use mathematical, unsigned arithmetic.
+//! Each function is total on its entire input type, including the cut at zero.
+
+/// The additive complement of a single channel.
+#[total]
+pub fn invert(x: u8) -> u8
+    ensures { result + x ≡ 255 }
+{
+    255 - x
+}
+
+/// Preserve the cutoff itself as a highlight.
+#[total]
+pub fn threshold(x: u8, cut: u8) -> u8
+    ensures { (x < cut → result ≡ 0) × (cut ≤ x → result ≡ 255) }
+{
+    if x < cut { 0 } else { 255 }
+}
+
+/// Raise a component, saturating only if the exact sum exceeds 255.
+#[total]
+pub fn brighten(x: u8, amount: u8) -> u8
+    ensures { (x + amount ≤ 255 → result ≡ x + amount) × (255 < x + amount → result ≡ 255) }
+{
+    if 255 - x < amount { 255 } else { x + amount }
+}
+
+/// Lower a component, saturating to zero at the black point.
+#[total]
+pub fn darken(x: u8, amount: u8) -> u8
+    ensures { (x < amount → result ≡ 0) × (amount ≤ x → result + amount ≡ x) }
+{
+    if x < amount { 0 } else { x - amount }
+}
+
+/// BT.601-inspired integer luma. The weights sum to 256 and ties round up.
+#[total]
+pub fn luma(r: u8, g: u8, b: u8) -> u8
+    ensures { result ≡ (77 * r + 150 * g + 29 * b + 128) / 256 }
+{
+    let sum = 77 * (r as u16) + 150 * (g as u16) + 29 * (b as u16);
+    ((sum + 128) / 256) as u8
+}
+
+/// Four equally sized bins, including pure black and pure white.
+#[total]
+pub fn poster(x: u8) -> u8
+    ensures { result ≡ (x / 64) * 85 }
+{
+    (x / 64) * 85
+}
+
+/// Invert only channels at or above the supplied cutoff.
+#[total]
+pub fn solarize(x: u8, cut: u8) -> u8
+    ensures { (x < cut → result ≡ x) × (cut ≤ x → result + x ≡ 255) }
+{
+    if x < cut { x } else { 255 - x }
+}
+
+/// Integer interpolation between two endpoints. The nearest integer is unique
+/// because the denominator is odd. Weight 0 picks a and weight 255 picks b.
+#[total]
+pub fn mix(a: u8, b: u8, weight: u8) -> u8
+    ensures { result ≡ ((255 - weight) * a + weight * b + 127) / 255 }
+{
+    let t = weight as u32;
+    let sum = (255 - t) * (a as u32) + t * (b as u32);
+    ((sum + 127) / 255) as u8
+}
+
+/// Left-edge nearest neighbor. The caller supplies 0 <= i < size for image
+/// coordinates. Zero-sized axes return zero instead of dividing by zero.
+#[total]
+pub fn project(i: u16, span: u16, size: u16) -> u32
+    ensures { (size ≡ 0 → result ≡ 0) × (0 < size → result ≡ i * span / size) }
+{
+    if size == 0 {
+        0
+    } else {
+        (i as u32) * (span as u32) / (size as u32)
+    }
+}
+
+/// Apply a saturating lift followed by a saturating reduction.
+#[total]
+pub fn adjust(x: u8, up: u8, down: u8) -> u8
+    ensures { result ≡ specs.adjusted x up down }
+{
+    darken(brighten(x, up), down)
+}
+
+/// The complete RGBA duotone operation, including brightness and strength.
+#[total]
+pub fn duotone(
+    pixel: (u8, u8, u8, u8),
+    low: (u8, u8, u8),
+    high: (u8, u8, u8),
+    up: u8,
+    down: u8,
+    strength: u8,
+) -> (u8, u8, u8, u8)
+    ensures { result ≡ specs.duotone pixel low high up down strength }
+{
+    let r = adjust(pixel.0, up, down);
+    let g = adjust(pixel.1, up, down);
+    let b = adjust(pixel.2, up, down);
+    let y = luma(r, g, b);
+    let red = mix(low.0, high.0, y);
+    let green = mix(low.1, high.1, y);
+    let blue = mix(low.2, high.2, y);
+    (
+        mix(pixel.0, red, strength),
+        mix(pixel.1, green, strength),
+        mix(pixel.2, blue, strength),
+        pixel.3,
+    )
+}

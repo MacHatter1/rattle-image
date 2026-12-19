@@ -1,0 +1,22 @@
+-- Mathematical duotone specification over unbounded natural numbers.
+from Prim.Native.Nat use min, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌
+
+-- Natural subtraction saturates at zero.
+abbrev pub adjusted : (x up down : ℕ) → ℕ
+adjusted x up down = min 255 (x + up) - down
+
+abbrev pub blend : (a b t : ℕ) → ℕ
+blend a b t = ((255 - t) * a + t * b + 127) / 255
+
+-- Map adjusted luma to a gradient, blend with the original, retain alpha.
+abbrev pub duotone : (pixel : ℕ × ℕ × ℕ × ℕ) (low high : ℕ × ℕ × ℕ)
+    (up down strength : ℕ) → ℕ × ℕ × ℕ × ℕ
+duotone pixel low high up down strength =
+    let r = adjusted pixel.0 up down in
+    let g = adjusted pixel.1 up down in
+    let b = adjusted pixel.2 up down in
+    let y = (77 * r + 150 * g + 29 * b + 128) / 256 in
+    (blend pixel.0 (blend low.0 high.0 y) strength,
+     blend pixel.1 (blend low.1 high.1 y) strength,
+     blend pixel.2 (blend low.2 high.2 y) strength,
+     pixel.3)

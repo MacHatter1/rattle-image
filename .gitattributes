@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.gif binary
+assets/samples.js linguist-generated=true
+web/contracts.js linguist-generated=true
+*.png binary
+*.jpg binary
+*.woff2 binary

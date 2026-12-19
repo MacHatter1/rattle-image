@@ -1,0 +1,53 @@
+name: Image checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run test:portable
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:browser
+      - run: IMAGE_BROWSER=firefox npm run test:browser
+      - run: IMAGE_BROWSER=webkit npm run test:browser
+      - run: npm run bench -- --runs 1
+
+  rattle:
+    # Run Rattle only on reviewed code in the default branch. Its research
+    # toolchain must not be fed outside pull requests or share proof caches.
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: rattle-tools/setup-rattle@04c1b83591a5d5435658aaa8b92043b7b97a53cb # v1
+        with:
+          version: '0.1.0'
+          sha256: '94dc2f19f27feeee0e90350d67dbfc0f532b18d9d28e5c50a3641145bb983963'
+          cache: 'false'
+      - run: bazel build --jobs=3 //kernels:image_kernels //native:image_pipe
+      - run: npm ci --ignore-scripts
+      - run: npm run test:native

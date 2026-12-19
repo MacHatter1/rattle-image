@@ -1,0 +1,116 @@
+//! Raw RGBA adapter. Format in docs/protocol.md. The .rt kernels carry the
+//! functional contracts. This Rust-dialect adapter is checked separately.
+#![dialect(Rust)]
+
+use image_kernels::{adjust, duotone, invert, luma, mix, poster, project, solarize, threshold};
+use std::io::{self, Read, Write};
+use std::process::ExitCode;
+
+const MAX_PIXELS: usize = 24_000_000;
+const MAX_SIDE: usize = 16384;
+const BAYER: [u8; 16] = [
+    8, 136, 40, 168, 200, 72, 232, 104, 56, 184, 24, 152, 248, 120, 216, 88,
+];
+
+struct Axis {
+    source: usize,
+    origin: usize,
+    span: usize,
+    output: usize,
+}
+
+fn field(h: &[u8], index: usize) -> usize {
+    u16::from_le_bytes([h[index], h[index + 1]]) as usize
+}
+
+fn axis(h: &[u8], i: usize) -> Axis {
+    Axis {
+        source: field(h, 4 + i),
+        origin: field(h, 8 + i),
+        span: field(h, 12 + i),
+        output: field(h, 16 + i),
+    }
+}
+
+fn valid(a: &Axis) -> bool {
+    a.span > 0 && a.origin + a.span <= a.source && a.source <= MAX_SIDE
+        && a.output > 0 && a.output <= MAX_SIDE
+}
+
+fn coordinate(a: &Axis, i: usize) -> usize {
+    a.origin + project(i as u16, a.span as u16, a.output as u16) as usize
+}
+
+fn filter(x: u8, y: u8, cut: u8, h: &[u8], c: usize) -> u8 {
+    match h[20] {
+        2 => y,
+        3 => invert(x),
+        4 => threshold(y, h[24]),
+        5 => poster(x),
+        6 => solarize(x, h[24]),
+        7 => if y < cut { h[26 + c] } else { h[29 + c] },
+        _ => x,
+    }
+}
+
+fn pixel(out: &mut Vec<u8>, data: &[u8], i: usize, cut: u8, h: &[u8]) {
+    if h[20] == 1 {
+        let rgba = (data[i], data[i + 1], data[i + 2], data[i + 3]);
+        let low = (h[26], h[27], h[28]);
+        let high = (h[29], h[30], h[31]);
+        let (r, g, b, a) = duotone(rgba, low, high, h[22], h[23], h[21]);
+        out.push(r);
+        out.push(g);
+        out.push(b);
+        out.push(a);
+        return;
+    }
+    let channels = [
+        adjust(data[i], h[22], h[23]),
+        adjust(data[i + 1], h[22], h[23]),
+        adjust(data[i + 2], h[22], h[23]),
+    ];
+    let y = luma(channels[0], channels[1], channels[2]);
+    for c in 0..3 {
+        let color = filter(channels[c], y, cut, h, c);
+        out.push(mix(data[i + c], color, h[21]));
+    }
+    out.push(data[i + 3]);
+}
+
+fn render(h: &[u8], data: &[u8], cols: &Axis, rows: &Axis) -> Vec<u8> {
+    let mut out = Vec::with_capacity(4 * rows.output * cols.output);
+    for y in 0..rows.output {
+        let row = cols.source * coordinate(rows, y);
+        for x in 0..cols.output {
+            let index = 4 * (row + coordinate(cols, x));
+            pixel(&mut out, data, index, BAYER[(y % 4) * 4 + x % 4], h);
+        }
+    }
+    out
+}
+
+fn main() -> io::Result<ExitCode> {
+    let mut input = io::stdin();
+    let mut h = [0u8; 32];
+    input.read_exact(&mut h)?;
+    let cols = axis(&h, 0);
+    let rows = axis(&h, 2);
+    if &h[..4] != b"RI01" || h[20] > 7 || (h[22] != 0 && h[23] != 0) || h[25] != 0
+        || !valid(&cols) || !valid(&rows) || rows.source * cols.source > MAX_PIXELS
+        || rows.output * cols.output > MAX_PIXELS
+    {
+        eprintln!("Invalid Rattle Image frame header");
+        return Ok(ExitCode::FAILURE);
+    }
+
+    let mut data = vec![0u8; 4 * cols.source * rows.source];
+    input.read_exact(&mut data)?;
+    if input.read(&mut [0u8; 1])? != 0 {
+        eprintln!("Trailing data after Rattle Image frame");
+        return Ok(ExitCode::FAILURE);
+    }
+    let out = render(&h, &data, &cols, &rows);
+    io::stdout().write_all(&out)?;
+    Ok(ExitCode::SUCCESS)
+}

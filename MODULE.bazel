@@ -1,0 +1,4 @@
+module(name = "rattle_image")
+
+# Pass --override_module=rattle=/path/to/rattle alongside your toolchain options.
+bazel_dep(name = "rattle")

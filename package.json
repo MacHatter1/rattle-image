@@ -1,0 +1,49 @@
+{
+  "name": "rattle-image",
+  "version": "0.1.0",
+  "description": "Contract-driven Rattle image kernels with a local comparison studio and RGBA CLI",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "bin": {
+    "rattle-image": "bin/rattle-image.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "keywords": [
+    "rattle",
+    "antt",
+    "image-processing",
+    "duotone",
+    "formal-verification"
+  ],
+  "files": [
+    "assets",
+    "bin",
+    "docs",
+    "index.html",
+    "kernels",
+    "lib",
+    "native",
+    "web",
+    ".bazelversion",
+    "MODULE.bazel",
+    "NOTICE.md"
+  ],
+  "scripts": {
+    "test": "node --test test/core.test.js test/cli.test.js",
+    "test:portable": "sh scripts/test-portable.sh",
+    "test:native": "node --test test/native.test.js",
+    "test:browser": "node --test test/browser.test.js",
+    "bench": "node scripts/bench.js",
+    "contracts": "node scripts/build-contracts.js"
+  },
+  "dependencies": {
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "playwright": "1.66.1"
+  }
+}
