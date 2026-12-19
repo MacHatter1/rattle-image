@@ -104,3 +104,7 @@ The data buffer is tightly packed, row-major, straight RGBA. The library leaves 
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for the test commands and how to add a kernel. This project is independent of Anthropic. The code uses the [MIT license](LICENSE). Photo credits and terms are listed in [NOTICE.md](NOTICE.md).
+
+---
+
+[Three-step tour](https://machatter1.github.io/rattle-arcade/guide/#image/1) · [Rattle Field Guide](https://machatter1.github.io/rattle-arcade/guide/) · [Related project · Ouroboros (Rattle Time Machine)](https://github.com/MacHatter1/rattle-time-machine)
